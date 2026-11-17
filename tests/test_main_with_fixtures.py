@@ -414,3 +414,5 @@ def test_delete_tag_not_found(client, dataset):
     assert response.status_code == 404
     assert response.json() == {"detail": "Nie znaleziono tagu"}
     assert len(session.query(Tag).all()) == 3
+
+#

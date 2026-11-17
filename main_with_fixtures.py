@@ -305,3 +305,5 @@ def delete_tag(tag_id: int, session: Session = Depends(get_session)):
     tag = get_or_404(session, Tag, tag_id, "Nie znaleziono tagu")
     session.delete(tag)
     session.commit()
+
+#

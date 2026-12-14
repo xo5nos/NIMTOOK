@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opis kodu YOLO OpenVINO</title>
+<meta name="claude:search" content="Strona z opisem kodu projektu w C++, który wykrywa obiekty na zdjęciach siecią neuronową YOLO11n uruchamianą przez OpenVINO na procesorze i zintegrowanej karcie graficznej. Pokazuje drogę zdjęcia przez program na schemacie, opisuje każdą funkcję w plikach źródłowych, testy i wyniki pomiarów szybkości. Ma kalkulator skalowania zdjęcia do wejścia sieci. Dokumentacja projektu, przewodnik po kodzie.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#04140d);--ink:light-dark(#111,#edf3ef);--mut:light-dark(#4b4b4b,#a8bdb1);--em:#00a86b;--on-em:#04140d;--pink:light-dark(#ffd6e0,#3a1824);--line:light-dark(#e3e3e3,#1c3b2e);--code:light-dark(#f2f4f3,#0b261b);--cpu:#4bc3eb;--gpu:#6ee128}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2{font-weight:800;line-height:1.05;margin:0 0 .45em}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(26px,3.6vw,40px)}
+h3{font-size:18px;line-height:1.3;margin:0 0 .4em;font-weight:600}
+p{margin:0 0 1em;max-width:70ch}
+ul,ol{margin:0 0 1em;padding-left:1.2em;max-width:70ch}
+li{margin-bottom:.35em}
+a{color:inherit;text-underline-offset:3px}
+code,pre{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:14px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:14px 16px;border-radius:8px;overflow-x:auto;margin:0 0 1em}
+pre code{background:none;padding:0;overflow-wrap:normal}
+img{max-width:100%;height:auto;display:block}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:18px}
+.mut{color:var(--mut)}
+.scroll{overflow-x:auto}
+
+/* pierwszy ekran: dwa prostokaty jak pudelko leku */
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}
+.hero .txt{background:var(--em);color:var(--on-em);padding:clamp(28px,5vw,72px) max(5vw,16px);display:flex;flex-direction:column;justify-content:center}
+.hero .txt code{background:rgba(255,255,255,.35)}
+.hero figure{background:var(--pink);margin:0;padding:clamp(20px,3vw,40px) max(3vw,16px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.hero img{max-height:76vh;width:auto;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.hero figcaption{font-size:14px;max-width:46ch;text-align:center}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;margin-top:18px;max-width:640px}
+.figs b{display:block;font-size:clamp(30px,4.4vw,44px);font-weight:800;line-height:1}
+.figs span{font-size:14px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.hero img{max-height:70vh}}
+
+nav.scroll{display:flex;gap:4px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+nav a{flex:none;padding:10px 12px;border-radius:6px;text-decoration:none;font-weight:600;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--code)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+
+.pink{background:var(--pink)}
+figure.dia{margin:0 0 1.2em}
+figure.dia svg{width:100%;min-width:680px;height:auto;display:block}
+figure.dia figcaption{font-size:14px;color:var(--mut);margin-top:6px;max-width:70ch}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px 32px;margin-top:8px}
+.steps p{margin:0;font-size:15px}
+
+/* kalkulator letterbox */
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:28px;align-items:start;margin-top:28px;padding-top:24px;border-top:2px solid currentColor}
+.calc label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+.calc input{font:inherit;font-size:16px;width:7.5em;padding:10px;border:1px solid var(--mut);border-radius:6px;background:var(--bg);color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:12px}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:6px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+button:hover{background:rgba(0,0,0,.06)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+#lbout{margin:0;line-height:1.7}
+.calc svg{width:100%;max-width:300px;height:auto;display:block}
+@media(max-width:700px){.calc{grid-template-columns:minmax(0,1fr)}}
+
+/* opis funkcji */
+.file{border-top:1px solid var(--line)}
+.file h2 code{background:none;padding:0;font-size:.8em}
+.fn{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:8px 32px;padding:16px 0;border-top:1px solid var(--line)}
+.fn > code{display:block;background:none;padding:0;font-weight:600;font-size:14px;line-height:1.5}
+.fn p,.fn ul,.fn ol{font-size:15.5px}
+.fn > div > :last-child{margin-bottom:0}
+@media(max-width:760px){.fn{grid-template-columns:minmax(0,1fr)}}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--code);margin-right:6px}
+.cpu{background:var(--cpu);color:#04140d}.gpu{background:var(--gpu);color:#04140d}
+
+dl.gl{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px 36px;margin:0}
+dl.gl dt{font-weight:800}
+dl.gl dd{margin:2px 0 0;font-size:15px}
+
+.cmd{position:relative;max-width:820px}
+.cmd button{position:absolute;top:6px;right:6px;min-height:36px;padding:4px 10px;font-size:13px;background:var(--bg)}
+.cmd pre{padding-right:110px}
+
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+footer{font-size:14px}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="hero">
+  <div class="txt">
+    <h1>Wykrywanie obiektów YOLO11n w C++: CPU kontra iGPU</h1>
+    <p class="lead">Program bierze zdjęcie, przepuszcza je przez sieć neuronową YOLO11n i rysuje ramki wokół znalezionych obiektów. Sieć liczy biblioteka OpenVINO: raz na procesorze (CPU), raz na karcie graficznej wbudowanej w procesor (iGPU). Obrazem zajmuje się OpenCV. Na końcu widać, które urządzenie było szybsze.</p>
+    <div class="figs">
+      <div><b>51 ms</b><span>jedno zdjęcie na CPU</span></div>
+      <div><b>113 ms</b><span>to samo na iGPU</span></div>
+      <div><b>9 z 9</b><span>testów przechodzi</span></div>
+    </div>
+  </div>
+  <figure>
+    <img src="results/bus_cpu_vs_gpu.jpg" alt="Zdjęcie autobusu i ludzi z ramkami; nad każdą ramką dwa paski: niebieski z wynikiem CPU i zielony z wynikiem GPU" width="810" height="1080">
+    <figcaption>Wynik <code>yolo_detect.exe</code> dla <code>images/bus.jpg</code>: nad każdym obiektem pewność i czas z CPU (niebieski) i z GPU (zielony).</figcaption>
+  </figure>
+</header>
+
+<nav class="scroll" aria-label="Sekcje">
+  <a href="#droga">Droga zdjęcia</a>
+  <a href="#pliki">Pliki</a>
+  <a href="#ov">ov_wrapper.hpp</a>
+  <a href="#yolo">yolo.cpp</a>
+  <a href="#main">main.cpp</a>
+  <a href="#bench">benchmark.cpp</a>
+  <a href="#testy">tests.cpp</a>
+  <a href="#python">Konwersja i Makefile</a>
+  <a href="#wyniki">Wyniki</a>
+  <a href="#slowa">Słowniczek</a>
+  <a href="#uruchom">Uruchamianie</a>
+</nav>
+
+<!-- ============================================================ DROGA ZDJECIA -->
+<section class="band pink" id="droga">
+  <div class="wrap">
+    <h2>Zdjęcie przechodzi przez sześć kroków</h2>
+    <p>Najważniejsza funkcja to <a href="#detect"><code>Detector::detect</code></a>. Robi kroki od przygotowania do usunięcia duplikatów, a program dookoła wczytuje zdjęcie i rysuje wynik. Na strzałkach jest to, co przepływa między krokami, z liczbami dla <code>bus.jpg</code>.</p>
+
+    <div class="scroll">
+    <figure class="dia">
+      <svg viewBox="0 0 840 290" role="img" aria-label="Schemat: zdjęcie 810 na 1080 trafia do preprocess, który robi tensor 1x3x640x640; OpenVINO liczy sieć i zwraca tensor 1x84x8400; decode zostawia kandydatów o pewności co najmniej 0,25; nms zostawia 5 obiektów; draw_box rysuje ramki.">
+        <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker></defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="10" y="20" width="180" height="66" rx="8" fill="var(--bg)"/>
+          <rect x="330" y="20" width="180" height="66" rx="8" fill="var(--bg)"/>
+          <rect x="650" y="20" width="180" height="66" rx="8" fill="var(--bg)" stroke="var(--em)" stroke-width="3.5"/>
+          <rect x="650" y="200" width="180" height="66" rx="8" fill="var(--bg)"/>
+          <rect x="330" y="200" width="180" height="66" rx="8" fill="var(--bg)"/>
+          <rect x="10" y="200" width="180" height="66" rx="8" fill="var(--bg)"/>
+          <line x1="190" y1="53" x2="326" y2="53" marker-end="url(#ar)"/>
+          <line x1="510" y1="53" x2="646" y2="53" marker-end="url(#ar)"/>
+          <line x1="740" y1="86" x2="740" y2="196" marker-end="url(#ar)"/>
+          <line x1="650" y1="233" x2="514" y2="233" marker-end="url(#ar)"/>
+          <line x1="330" y1="233" x2="194" y2="233" marker-end="url(#ar)"/>
+        </g>
+        <g fill="currentColor" text-anchor="middle" font-size="15" font-weight="700">
+          <text x="100" y="50">Zdjęcie</text><text x="420" y="50">preprocess</text><text x="740" y="50">infer()</text>
+          <text x="740" y="230">decode</text><text x="420" y="230">nms</text><text x="100" y="230">draw_box</text>
+        </g>
+        <g fill="currentColor" text-anchor="middle" font-size="12">
+          <text x="100" y="70">cv::imread</text><text x="420" y="70">OpenCV, ok. 5 ms</text><text x="740" y="70">OpenVINO: CPU / GPU</text>
+          <text x="740" y="250">ok. 3 ms razem z nms</text><text x="420" y="250">duplikaty out</text><text x="100" y="250">OpenCV</text>
+          <text x="258" y="44">810×1080</text><text x="258" y="70">BGR, bajty</text>
+          <text x="578" y="44">1×3×640×640</text><text x="578" y="70">RGB, 0–1</text>
+          <text x="732" y="140" text-anchor="end">1×84×8400</text><text x="732" y="155" text-anchor="end">8400 kandydatów</text>
+          <text x="582" y="224">pewność ≥ 0,25</text>
+          <text x="262" y="224">5 obiektów</text>
+        </g>
+      </svg>
+      <figcaption>Schemat jednego wykrywania. Zielona ramka to jedyne miejsce, gdzie liczy sieć neuronowa (OpenVINO); resztę robi C++ i OpenCV na procesorze.</figcaption>
+    </figure>
+    </div>
+
+    <div class="steps">
+      <div><h3>Wczytanie</h3><p><code>cv::imread</code> daje macierz pikseli. OpenCV trzyma kolory w kolejności niebieski, zielony, czerwony (BGR).</p></div>
+      <div><h3>Przygotowanie</h3><p><a href="#preprocess"><code>preprocess</code></a>: sieć przyjmuje tylko kwadrat 640×640 liczb 0–1 w kolejności RGB, ułożonych kanał po kanale. Wynik od razu trafia do pamięci wejścia sieci.</p></div>
+      <div><h3>Obliczenia sieci</h3><p><code>request_.infer()</code>: OpenVINO liczy YOLO11n na wybranym urządzeniu. To najdłuższy krok: ok. 30–40 ms na CPU.</p></div>
+      <div><h3>Odczyt wyniku</h3><p><a href="#decode"><code>decode</code></a>: sieć ocenia 8400 miejsc na zdjęciu. Każde ma ramkę i 80 pewności, po jednej na klasę. Zostają tylko te z pewnością co najmniej 0,25.</p></div>
+      <div><h3>Usuwanie duplikatów</h3><p><a href="#nms"><code>nms</code></a>: jednego człowieka widzi zwykle kilka sąsiednich miejsc. Z prawie identycznych ramek zostaje ta najpewniejsza.</p></div>
+      <div><h3>Rysowanie</h3><p><a href="#draw_box"><code>draw_box</code></a>: ramka i podpisy z obu urządzeń, jak na zdjęciu na górze strony.</p></div>
+    </div>
+
+    <div class="calc" aria-labelledby="calc-t">
+      <div>
+        <h3 id="calc-t">Kalkulator: jak <code>preprocess</code> wpasuje Twoje zdjęcie</h3>
+        <p>Wpisz rozmiar zdjęcia. Liczby są liczone tym samym wzorem co w C++.</p>
+        <div class="row">
+          <div><label for="lbw">Szerokość [px]</label><input id="lbw" type="number" min="1" value="810" inputmode="numeric"></div>
+          <div><label for="lbh">Wysokość [px]</label><input id="lbh" type="number" min="1" value="1080" inputmode="numeric"></div>
+        </div>
+        <div class="row" role="group" aria-label="Gotowe rozmiary">
+          <button type="button" data-w="810" data-h="1080">bus.jpg</button>
+          <button type="button" data-w="1280" data-h="720">zidane.jpg</button>
+          <button type="button" data-w="1920" data-h="1080">Full HD</button>
+          <button type="button" data-w="640" data-h="640">640×640</button>
+        </div>
+        <p id="lbout" aria-live="polite"></p>
+      </div>
+      <svg viewBox="0 0 640 640" role="img" aria-label="Kwadrat 640 na 640: szara ramka i wpasowane zdjęcie">
+        <rect x="0" y="0" width="640" height="640" fill="#727272"/>
+        <rect id="lbimg" x="80" y="0" width="480" height="640" fill="var(--em)"/>
+        <text x="320" y="330" text-anchor="middle" font-size="40" font-weight="700" fill="#04140d" id="lbtxt">480×640</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ PLIKI -->
+<section class="band" id="pliki">
+  <div class="wrap">
+    <h2>Trzy programy korzystają z jednego detektora</h2>
+    <p>Każdy plik <code>.cpp</code> z górnego rzędu to osobny program (<code>.exe</code>). Wszystkie trzy używają detektora z <code>yolo.cpp</code>, a ten rozmawia z OpenVINO tylko przez <code>ov_wrapper.hpp</code>.</p>
+    <div class="scroll">
+    <figure class="dia">
+      <svg viewBox="0 0 840 410" role="img" aria-label="Zależności plików: main.cpp, tests.cpp i benchmark.cpp używają yolo.cpp; benchmark.cpp używa też chart.hpp; yolo.cpp używa ov_wrapper.hpp i OpenCV; chart.hpp używa OpenCV; ov_wrapper.hpp woła funkcje OpenVINO C API.">
+        <defs><marker id="ar2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="currentColor"/></marker></defs>
+        <g fill="var(--bg)" stroke="currentColor" stroke-width="1.6">
+          <rect x="20" y="16" width="190" height="54" rx="8"/><rect x="325" y="16" width="190" height="54" rx="8"/><rect x="630" y="16" width="190" height="54" rx="8"/>
+          <rect x="325" y="126" width="190" height="54" rx="8" stroke="var(--em)" stroke-width="3.5"/><rect x="630" y="126" width="190" height="54" rx="8"/>
+          <rect x="170" y="236" width="190" height="54" rx="8"/><rect x="480" y="236" width="190" height="54" rx="8" stroke-dasharray="5 4"/>
+          <rect x="170" y="346" width="190" height="54" rx="8" stroke-dasharray="5 4"/>
+        </g>
+        <g fill="none" stroke="currentColor" stroke-width="1.6">
+          <line x1="150" y1="70" x2="365" y2="123" marker-end="url(#ar2)"/>
+          <line x1="420" y1="70" x2="420" y2="122" marker-end="url(#ar2)"/>
+          <line x1="680" y1="70" x2="485" y2="123" marker-end="url(#ar2)"/>
+          <line x1="725" y1="70" x2="725" y2="122" marker-end="url(#ar2)"/>
+          <line x1="385" y1="180" x2="300" y2="233" marker-end="url(#ar2)"/>
+          <line x1="455" y1="180" x2="540" y2="233" marker-end="url(#ar2)"/>
+          <line x1="700" y1="180" x2="620" y2="233" marker-end="url(#ar2)"/>
+          <line x1="265" y1="290" x2="265" y2="342" marker-end="url(#ar2)"/>
+        </g>
+        <g fill="currentColor" text-anchor="middle" font-size="14" font-weight="700">
+          <text x="115" y="40">main.cpp</text><text x="420" y="40">tests.cpp</text><text x="725" y="40">benchmark.cpp</text>
+          <text x="420" y="150">yolo.hpp / yolo.cpp</text><text x="725" y="150">chart.hpp</text>
+          <text x="265" y="260">ov_wrapper.hpp</text><text x="575" y="260">OpenCV</text><text x="265" y="370">OpenVINO (C API)</text>
+        </g>
+        <g fill="currentColor" text-anchor="middle" font-size="12">
+          <text x="115" y="58">yolo_detect.exe</text><text x="420" y="58">tests.exe</text><text x="725" y="58">yolo_benchmark.exe</text>
+          <text x="420" y="168">detektor</text><text x="725" y="168">wykres słupkowy</text>
+          <text x="265" y="278">nakładka C++</text><text x="575" y="278">biblioteka obrazów</text><text x="265" y="388">openvino_c.dll</text>
+        </g>
+        <g fill="currentColor" font-size="12">
+          <text x="205" y="104" text-anchor="end">Detector, draw_box</text>
+          <text x="428" y="101">każda funkcja</text>
+          <text x="560" y="90">Detector, preprocess</text>
+          <text x="733" y="101">draw_bars</text>
+          <text x="330" y="214" text-anchor="end">compile, infer</text>
+          <text x="508" y="214">resize, split, rectangle</text>
+          <text x="672" y="216">rectangle, putText</text>
+          <text x="273" y="322">funkcje ov_…</text>
+        </g>
+      </svg>
+      <figcaption>Kto z kogo korzysta. Przerywane ramki to gotowe biblioteki; zielona to serce projektu. <code>main.cpp</code> używa też OpenCV wprost: do wczytania, zapisu i okna.</figcaption>
+    </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ OV_WRAPPER -->
+<section class="band file" id="ov">
+  <div class="wrap">
+    <h2><code>src/ov_wrapper.hpp</code>: pośrednik do OpenVINO</h2>
+    <p>OpenVINO z pip zbudowano kompilatorem Microsoftu (MSVC). Jego klasy C++ mają w pamięci inny układ niż te, które tworzy g++, więc z MinGW działa tylko <b>interfejs C</b>: zwykłe funkcje <code>ov_…</code>. Każda zwraca kod błędu i każe ręcznie zwalniać pamięć. Ten plik chowa obie niewygody w kilku małych klasach.</p>
+
+    <div class="fn"><code>void check(ov_status_e status, const std::string&amp; what)</code><div>
+      <p>Każda funkcja OpenVINO zwraca kod: <code>OK</code> albo numer błędu. <code>check</code> sprawdza go i przy błędzie rzuca wyjątek <code>std::runtime_error</code> z opisem, np. „Nie mozna wczytac modelu … na GPU” i szczegółami od OpenVINO. Reszta kodu nie musi więc sprawdzać kodów: błąd przerywa program i trafia do <code>catch</code> w <code>main</code>.</p></div></div>
+
+    <div class="fn"><code>template &lt;typename T&gt;<br>using Owned = std::unique_ptr&lt;T, void (*)(T*)&gt;</code><div>
+      <p>Wskaźnik, który pamięta, jaką funkcją się zwolnić, np. <code>Owned&lt;ov_tensor_t&gt; t(raw, ov_tensor_free)</code>. Gdy obiekt C++ znika, <code>unique_ptr</code> sam woła <code>ov_tensor_free</code>. To zasada RAII: zasób żyje dokładnie tak długo jak obiekt, więc nie ma wycieków pamięci.</p></div></div>
+
+    <div class="fn"><code>std::string take_string(char* text)</code><div>
+      <p>OpenVINO oddaje napisy w swojej pamięci. Funkcja kopiuje napis do <code>std::string</code> i od razu zwalnia oryginał przez <code>ov_free</code>.</p></div></div>
+
+    <div class="fn"><code>class Tensor<br>&nbsp; float* data() const<br>&nbsp; std::vector&lt;int&gt; shape() const</code><div>
+      <p><b>Tensor</b> to tablica liczb o kilku wymiarach. <code>data()</code> daje wskaźnik na liczby: przez niego <code>preprocess</code> wpisuje zdjęcie, a <code>decode</code> czyta wynik. <code>shape()</code> daje wymiary, np. <code>{1, 3, 640, 640}</code> dla wejścia i <code>{1, 84, 8400}</code> dla wyjścia.</p></div></div>
+
+    <div class="fn"><code>class InferRequest<br>&nbsp; Tensor input() const<br>&nbsp; Tensor output() const<br>&nbsp; void infer()<br>&nbsp; void start_async()<br>&nbsp; void wait()</code><div>
+      <p>Jedno „zapytanie” do sieci: wejście, obliczenia, wyjście. Tensory wejścia i wyjścia OpenVINO przydziela samo; my tylko do nich piszemy i z nich czytamy.</p>
+      <ul><li><code>infer()</code>: uruchom sieć i poczekaj na wynik. Tego używa <code>detect</code>.</li>
+      <li><code>start_async()</code> i <code>wait()</code>: uruchom w tle i poczekaj później. Dzięki temu benchmark trzyma kilka zapytań naraz (tryb THROUGHPUT).</li></ul></div></div>
+
+    <div class="fn"><code>class CompiledModel<br>&nbsp; InferRequest create_infer_request() const<br>&nbsp; std::string property(const char* key) const</code><div>
+      <p>Model przygotowany pod jedno urządzenie. Z niego tworzy się zapytania. <code>property</code> odczytuje, co wybrało OpenVINO, np. precyzję obliczeń (<code>f32</code> na CPU, <code>f16</code> na iGPU) i optymalną liczbę równoległych zapytań (u Ciebie 4).</p></div></div>
+
+    <div class="fn"><code>class Core<br>&nbsp; std::vector&lt;std::string&gt; devices() const<br>&nbsp; std::string device_name(device) const<br>&nbsp; CompiledModel compile(model_path, device, hint) const</code><div>
+      <p>Punkt startowy OpenVINO. Konstruktor tworzy rdzeń biblioteki.</p>
+      <ul><li><code>devices()</code>: dostępne urządzenia, u Ciebie <code>{"CPU", "GPU"}</code>.</li>
+      <li><code>device_name("GPU")</code>: pełna nazwa, np. „gfx90c (iGPU)”.</li>
+      <li><code>compile</code>: wczytuje <code>.xml</code> (budowa sieci) i <code>.bin</code> (wagi), a potem tłumaczy sieć na instrukcje urządzenia. <code>hint</code> mówi, na co optymalizować: <code>"LATENCY"</code> to jak najszybciej jedno zdjęcie, <code>"THROUGHPUT"</code> to jak najwięcej zdjęć na sekundę. Na CPU trwa to pół sekundy, na iGPU ok. 40 sekund, bo sterownik karty kompiluje setki małych programów (kerneli).</li></ul></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ YOLO -->
+<section class="band file" id="yolo">
+  <div class="wrap">
+    <h2><code>src/yolo.hpp</code> i <code>src/yolo.cpp</code>: detektor</h2>
+    <p>Wszystko, co wie o sieci YOLO: jak przygotować dla niej zdjęcie, jak odczytać jej wynik i jak go narysować. Dwa progi są takie jak domyślne w Ultralytics: <code>kMinScore = 0.25</code> (słabsze wykrycia odpadają) i <code>kMaxOverlap = 0.7</code> (bardziej nachodzące ramki tej samej klasy to duplikaty).</p>
+
+    <div class="fn"><code>struct Detection<br>&nbsp; cv::Rect2f box<br>&nbsp; int class_id<br>&nbsp; float score</code><div>
+      <p>Jeden znaleziony obiekt: ramka w pikselach zdjęcia (lewy górny róg, szerokość, wysokość), numer klasy (0 = person, 5 = bus…) i pewność od 0 do 1.</p></div></div>
+
+    <div class="fn"><code>struct Letterbox<br>&nbsp; float scale<br>&nbsp; cv::Size size<br>&nbsp; cv::Point pad</code><div>
+      <p>Zapamiętuje, jak zdjęcie wpasowano w kwadrat 640×640: skalę, rozmiar po przeskalowaniu i szerokość szarej ramki z lewej (<code>pad.x</code>) i u góry (<code>pad.y</code>). <code>decode</code> potrzebuje tego, żeby przeliczyć ramki z powrotem na piksele oryginału.</p></div></div>
+
+    <div class="fn" id="preprocess"><code>Letterbox preprocess(const cv::Mat&amp; image,<br>&nbsp; cv::Size input, float* out)</code><div>
+      <p>Robi ze zdjęcia wejście sieci, w czterech krokach (liczby dla <code>bus.jpg</code> 810×1080):</p>
+      <ol><li><b>Skala</b> = min(640 / 810, 640 / 1080) = 0,593, tak by całe zdjęcie się zmieściło. Nowy rozmiar to 480×640.</li>
+      <li><b>Szara ramka</b>: <code>cv::resize</code>, potem <code>cv::copyMakeBorder</code> dokleja po 80 px koloru 114 z lewej i z prawej. Tak samo robi Ultralytics, dlatego wyniki zgadzają się z oryginałem.</li>
+      <li><b>Kolory i zakres</b>: <code>cv::cvtColor</code> zamienia BGR na RGB, <code>convertTo</code> dzieli przez 255, więc bajty 0–255 stają się liczbami 0–1.</li>
+      <li><b>Układ</b>: OpenCV trzyma piksel po pikselu (RGBRGB…), a sieć chce kanał po kanale (wszystkie R, potem G, potem B). <code>cv::split</code> zapisuje kanały prosto do <code>out</code>, czyli do pamięci wejścia sieci, bez dodatkowego kopiowania.</li></ol></div></div>
+
+    <div class="fn" id="decode"><code>std::vector&lt;Detection&gt; decode(<br>&nbsp; const cv::Mat&amp; output,<br>&nbsp; const Letterbox&amp; lb, cv::Size image)</code><div>
+      <p>Sieć oddaje macierz 84×8400. Kolumna to jeden <b>kandydat</b>, czyli miejsce na zdjęciu, gdzie może coś być. Wiersze 0–3 to środek i rozmiar ramki (cx, cy, w, h), wiersze 4–83 to pewność dla każdej z 80 klas.</p>
+      <ul><li><code>output.t()</code> transponuje macierz, więc jeden kandydat to jeden wiersz.</li>
+      <li><code>std::max_element</code> wybiera klasę z największą pewnością. Poniżej 0,25 kandydat odpada.</li>
+      <li>Ramkę przelicza na piksele zdjęcia: odejmuje szarą ramkę i dzieli przez skalę, np. x = (cx − w/2 − pad.x) / scale.</li>
+      <li><code>box &amp; whole_image</code> przycina ramkę do zdjęcia (część wspólna prostokątów).</li></ul></div></div>
+
+    <div class="fn" id="iou"><code>float iou(const cv::Rect2f&amp; a,<br>&nbsp; const cv::Rect2f&amp; b)</code><div>
+      <p>Jak bardzo nachodzą na siebie dwie ramki: pole części wspólnej podzielone przez pole całości (suma pól minus część wspólna). 0 = rozłączne, 1 = identyczne. Dwa kwadraty 2×2 przesunięte o 1 dają 2 / 6 = 1/3.</p></div></div>
+
+    <div class="fn" id="nms"><code>std::vector&lt;Detection&gt; nms(<br>&nbsp; std::vector&lt;Detection&gt; candidates)</code><div>
+      <p>Non-Maximum Suppression, czyli usuwanie duplikatów. Sortuje kandydatów od najpewniejszego. Bierze kolejnego, chyba że jego ramka nachodzi na już wybraną ramkę tej samej klasy z IoU powyżej 0,7. Dla <code>bus.jpg</code> zostaje 5 obiektów: autobus i 4 osoby.</p></div></div>
+
+    <div class="fn"><code>std::vector&lt;std::string&gt;<br>load_class_names(const std::string&amp; model_path)</code><div>
+      <p>Czyta nazwy 80 klas z pliku <code>metadata.yaml</code>, który Ultralytics zapisał obok modelu. Bierze linie pod <code>names:</code>, np. <code>  0: person</code>, i zostawia tekst po dwukropku.</p></div></div>
+
+    <div class="fn" id="draw_box"><code>struct Label { text; color; }<br>void draw_box(cv::Mat&amp; image,<br>&nbsp; const cv::Rect2f&amp; box, cv::Scalar color,<br>&nbsp; const std::vector&lt;Label&gt;&amp; labels)</code><div>
+      <p>Rysuje ramkę (<code>cv::rectangle</code>), a nad nią podpisy jeden pod drugim, każdy na swoim kolorowym tle (<code>cv::putText</code>). Wielkość napisu rośnie ze zdjęciem (szerokość / 1400, co najmniej 0,5), żeby był czytelny i na małym, i na dużym. Podpis nie wychodzi za prawą ani górną krawędź.</p></div></div>
+
+    <div class="fn"><code>class Stopwatch<br>&nbsp; double ms() const<br>&nbsp; double lap()</code><div>
+      <p>Stoper na <code>std::chrono::steady_clock</code>. <code>ms()</code> to czas od startu w milisekundach. <code>lap()</code> zwraca czas i startuje od nowa, jak „międzyczas” w zegarku.</p></div></div>
+
+    <div class="fn"><code>struct Timings<br>&nbsp; preprocess_ms, inference_ms,<br>&nbsp; postprocess_ms, total_ms()</code><div>
+      <p>Czasy trzech kroków ostatniego <code>detect()</code> i ich suma.</p></div></div>
+
+    <div class="fn"><code>Detector(const ovw::Core&amp; core,<br>&nbsp; model_path, device,<br>&nbsp; mode = "LATENCY")</code><div>
+      <p>Kompiluje model na urządzenie (<code>core.compile</code>), tworzy jedno zapytanie, wczytuje nazwy klas i odczytuje rozmiar wejścia sieci z kształtu tensora wejściowego <code>[1, 3, 640, 640]</code>.</p></div></div>
+
+    <div class="fn" id="detect"><code>std::vector&lt;Detection&gt;<br>Detector::detect(const cv::Mat&amp; image)</code><div>
+      <p>Całe wykrywanie, mierzone stoperem po każdym kroku:</p>
+      <ol><li><code>preprocess</code> wprost do <code>request_.input().data()</code>,</li>
+      <li><code>request_.infer()</code>: obliczenia sieci,</li>
+      <li>wyjście owinięte w <code>cv::Mat</code> 84×8400 bez kopiowania, potem <code>nms(decode(…))</code>.</li></ol>
+      <p>Pomocnicze: <code>timings()</code>, <code>class_names()</code>, <code>input_size()</code>, <code>compiled_model()</code>.</p></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ MAIN -->
+<section class="band file" id="main">
+  <div class="wrap">
+    <h2><code>src/main.cpp</code>: porównanie CPU i GPU na zdjęciu</h2>
+    <p>Program <code>yolo_detect.exe [zdjęcie] [model]</code>. Ten sam model wykrywa obiekty na każdym dostępnym urządzeniu, a nad każdym obiektem pojawiają się wyniki obu: <span class="tag cpu">CPU Person 90.2% | 43.4ms | 78% faster</span> <span class="tag gpu">GPU Person 90.1% | 198.0ms</span></p>
+
+    <div class="fn"><code>struct Device { name; color; }<br>kDevices = { CPU, GPU }</code><div>
+      <p>Lista urządzeń do porównania i kolor podpisu każdego: CPU niebieski, GPU zielony, jak w przykładzie.</p></div></div>
+
+    <div class="fn"><code>DeviceResult detect_on(core, device,<br>&nbsp; model_path, image)</code><div>
+      <p>Kompiluje model na urządzeniu, robi jedno wykrywanie na rozgrzewkę (pierwsze zawsze jest wolniejsze), a potem 10 kolejnych (<code>kRuns</code>). Zwraca wykryte obiekty i <b>średni</b> czas obliczeń sieci; jeden pomiar za bardzo skacze.</p></div></div>
+
+    <div class="fn"><code>const Detection* find_match(list, object)</code><div>
+      <p>Szuka tego samego obiektu na liście innego urządzenia: ta sama klasa i ramka pokrywająca się co najmniej w połowie (IoU &gt; 0,5). Bierze najlepiej pasującą, a gdy nic nie pasuje, zwraca <code>nullptr</code>.</p></div></div>
+
+    <div class="fn"><code>int main(int argc, char** argv)</code><div>
+      <ol><li>Wykrywanie na każdym urządzeniu z <code>kDevices</code>, które ma komputer.</li>
+      <li>Które szybsze i o ile: 100 × (1 − szybszy / wolniejszy). Np. 43,4 ms wobec 198 ms daje 78%.</li>
+      <li>Dla każdego obiektu z pierwszego urządzenia składa podpisy wszystkich urządzeń (<code>std::format</code>) i woła <code>draw_box</code>.</li>
+      <li>Zapisuje <code>results/&lt;zdjęcie&gt;_cpu_vs_gpu.jpg</code> i pokazuje okno, zmniejszone do najwyżej 900 px wysokości. Dowolny klawisz je zamyka.</li></ol></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ BENCHMARK -->
+<section class="band file" id="bench">
+  <div class="wrap">
+    <h2><code>src/benchmark.cpp</code> i <code>src/chart.hpp</code>: pomiary</h2>
+    <p>Mierzy oba modele (wagi FP32 i FP16) na każdym urządzeniu, w dwóch trybach. Wynik to tabela w konsoli i w <code>results/RESULTS.md</code> oraz wykres <code>results/benchmark.png</code>, narysowany przez OpenCV.</p>
+
+    <div class="fn"><code>struct Model { name; path; }<br>kModels = { FP32, FP16 }<br>kIterations = 100, kSeconds = 10</code><div>
+      <p>Co mierzymy i jak długo: 100 wykrywań w trybie LATENCY i 10 sekund w trybie THROUGHPUT.</p></div></div>
+
+    <div class="fn"><code>struct Result</code><div>
+      <p>Jeden wiersz tabeli: model, urządzenie, tryb, precyzja obliczeń, liczba równoległych zapytań, czas kompilacji, średni czas sieci i całości, zdjęcia na sekundę.</p></div></div>
+
+    <div class="fn"><code>Result measure_latency(core, model,<br>&nbsp; device, image)</code><div>
+      <p>Jedno zdjęcie naraz, jak przy kamerce. Mierzy czas kompilacji, robi 5 wykrywań na rozgrzewkę, potem 100 i liczy średni czas sieci i całego <code>detect</code>. Zdjęcia na sekundę = 1000 / średni czas.</p></div></div>
+
+    <div class="fn"><code>Result measure_throughput(core, model,<br>&nbsp; device, image)</code><div>
+      <p>Kilka zdjęć naraz, jak przy przetwarzaniu całego folderu.</p>
+      <ul><li>Kompiluje z podpowiedzią THROUGHPUT i pyta OpenVINO, ile zapytań naraz najlepiej wykorzysta urządzenie (u Ciebie 4).</li>
+      <li>Każde zapytanie dostaje przygotowane zdjęcie i jedno uruchomienie na rozgrzewkę.</li>
+      <li>Wszystkie startują w tle (<code>start_async</code>). Przez 10 s program czeka na kolejne po kolei, liczy je i od razu puszcza znowu.</li>
+      <li>Zdjęcia na sekundę = liczba gotowych / czas.</li></ul></div></div>
+
+    <div class="fn"><code>kTableHeader<br>table_row(const Result&amp; r)<br>number_or_dash(double value)</code><div>
+      <p>Tabela w formacie Markdown, ta sama w konsoli i w <code>RESULTS.md</code>. W trybie THROUGHPUT czasu jednego zdjęcia się nie mierzy, więc zamiast 0 jest „-”.</p></div></div>
+
+    <div class="fn"><code>void save_chart(results, path)</code><div>
+      <p>Dzieli wyniki na trzy listy słupków (czas na zdjęcie, zdjęcia na sekundę, kompilacja w sekundach), rysuje je obok siebie na białym obrazie 1800×560 i zapisuje PNG przez <code>cv::imwrite</code>.</p></div></div>
+
+    <div class="fn"><code>chart.hpp:<br>struct Bar { label; value; color; }<br>put_centered(canvas, text, x, y, …)<br>draw_bars(canvas, area, title, hint, bars)</code><div>
+      <p>Prosty wykres słupkowy w OpenCV. <code>put_centered</code> mierzy szerokość napisu (<code>cv::getTextSize</code>) i przesuwa go o połowę w lewo. <code>draw_bars</code> rysuje tytuł, podpowiedź i oś; wysokość słupka jest proporcjonalna do wartości, z liczbą nad słupkiem i podpisem pod nim.</p></div></div>
+
+    <div class="fn"><code>int main()</code><div>
+      <p>Wypisuje urządzenia, dla każdego modelu i urządzenia mierzy oba tryby i drukuje wiersz od razu po pomiarze, a na końcu zapisuje tabelę i wykres.</p></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ TESTY -->
+<section class="band file" id="testy">
+  <div class="wrap">
+    <h2><code>tests/tests.cpp</code>: 9 testów</h2>
+    <p>Mała, własna biblioteka testów. Program kończy się kodem 1, jeśli któryś test nie przejdzie; <code>make</code> wtedy zgłasza błąd.</p>
+
+    <div class="fn"><code>#define CHECK(condition)</code><div>
+      <p>Jeśli warunek jest fałszywy, rzuca wyjątek z numerem linii i treścią warunku, np. <code>linia 72: detections.size() == 1</code>.</p></div></div>
+
+    <div class="fn"><code>near, same, contains,<br>check_same, load_reference</code><div>
+      <ul><li><code>near(a, b, tolerancja)</code>: liczby prawie równe.</li>
+      <li><code>same</code>: to samo wykrycie, czyli ta sama klasa, IoU &gt; 0,9 i pewność różna najwyżej o 0,05.</li>
+      <li><code>check_same(a, b)</code>: każde pewne wykrycie (≥ 0,3) z jednej listy ma odpowiednik na drugiej, w obie strony.</li>
+      <li><code>load_reference</code>: czyta wynik oryginalnego modelu PyTorch z <code>tests/reference_*.txt</code>.</li></ul></div></div>
+
+    <div class="fn"><code>6 testów części</code><div>
+      <ul><li><b>iou</b>: identyczne = 1, rozłączne = 0, częściowe = 1/3.</li>
+      <li><b>nms</b>: z dwóch ramek tej samej klasy zostaje pewniejsza; różne klasy zostają obie.</li>
+      <li><b>preprocess, zdjęcie pionowe</b>: 810×1080 daje 480×640 i 80 px ramki.</li>
+      <li><b>preprocess, piksele</b>: kanał 0 to R, kanał 2 to B, ramka ma kolor 114/255.</li>
+      <li><b>decode</b>: wymyślone wyjście sieci daje dokładnie ramkę (576, 352, 128, 256).</li>
+      <li><b>nazwy klas</b>: 80 nazw, 0 = person, 5 = bus.</li></ul></div></div>
+
+    <div class="fn"><code>3 testy całości</code><div>
+      <ul><li><b>OpenVINO na CPU = PyTorch</b>: te same obiekty co oryginalny model na <code>bus.jpg</code> i <code>zidane.jpg</code>. To dowód, że konwersja i nasz C++ działają poprawnie.</li>
+      <li><b>FP16 = FP32</b>: mniejszy model wykrywa to samo.</li>
+      <li><b>GPU = CPU</b>: iGPU wykrywa to samo co procesor. Gdy komputer nie ma GPU, test jest pomijany.</li></ul></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ PYTHON I MAKEFILE -->
+<section class="band file" id="python">
+  <div class="wrap">
+    <h2>Konwersja modelu i Makefile</h2>
+    <p>Cały projekt jest w C++, poza jednym krokiem wykonanym raz: konwersją modelu. Plik <code>.pt</code> z PyTorch potrafią przekonwertować tylko narzędzia Pythona (Ultralytics). Gotowe modele są już w folderze <code>models</code>.</p>
+
+    <div class="fn"><code>export_models.py</code><div>
+      <ul><li><code>export_openvino(model, half)</code>: <code>model.export(format="openvino")</code> zapisuje <code>yolo11n.xml</code> (budowa sieci) i <code>yolo11n.bin</code> (wagi). Z <code>half=True</code> wagi są 16-bitowe (FP16), więc plik jest 2× mniejszy.</li>
+      <li><code>save_reference(model, image)</code>: zapisuje, co wykrył oryginał w PyTorch. To wzorzec dla testów.</li>
+      <li>Kopiuje zdjęcia testowe <code>bus.jpg</code> i <code>zidane.jpg</code> do folderu <code>images</code>.</li></ul></div></div>
+
+    <div class="fn"><code>Makefile</code><div>
+      <p>Buduje trzy programy z <code>g++ -std=c++20 -O2</code>. Biblioteki OpenCV podaje pełnymi ścieżkami, bo przez <code>-L</code> linker wziąłby z MSYS2 niepasujące biblioteki startowe MinGW. Przed uruchomieniem programu dopisuje do <code>PATH</code> foldery z DLL-ami OpenVINO i OpenCV.</p></div></div>
+  </div>
+</section>
+
+<!-- ============================================================ WYNIKI -->
+<section class="band pink" id="wyniki">
+  <div class="wrap">
+    <h2>Na tym laptopie CPU jest 2–3 razy szybsze od iGPU</h2>
+    <p>Wynik <code>mingw32-make bench</code> na Ryzenie 7 5700U z Radeonem gfx90c (zasilacz, mało innych programów w tle). Wykres poniżej narysował sam program w C++ (<code>save_chart</code>).</p>
+    <div class="figs" style="max-width:none;margin-bottom:28px">
+      <div><b>38–51 ms</b><span>zdjęcie na CPU (LATENCY)</span></div>
+      <div><b>113–132 ms</b><span>zdjęcie na iGPU</span></div>
+      <div><b>23–28 / s</b><span>zdjęć na CPU (THROUGHPUT)</span></div>
+      <div><b>31–40 s</b><span>kompilacja na iGPU; na CPU 0,5 s</span></div>
+    </div>
+    <div class="scroll"><img src="results/benchmark.png" alt="Trzy wykresy słupkowe: czas na zdjęcie, zdjęcia na sekundę i czas kompilacji dla FP32 i FP16 na CPU i GPU" width="1800" height="560" style="min-width:680px;background:#fff;border-radius:6px"></div>
+
+    <div class="scroll" style="margin-top:24px">
+    <table class="stack">
+      <thead><tr><th>Model</th><th>Urządzenie</th><th>Tryb</th><th>Obliczenia</th><th>Zapytania</th><th>Kompilacja [s]</th><th>Sieć [ms]</th><th>Całość [ms]</th><th>Zdjęć/s</th></tr></thead>
+      <tbody>
+        <tr><td>FP32</td><td><span class="tag cpu">CPU</span></td><td>LATENCY</td><td>f32</td><td class="n">1</td><td class="n">0,5</td><td class="n">44,0</td><td class="n">50,8</td><td class="n">19,7</td></tr>
+        <tr><td>FP32</td><td><span class="tag cpu">CPU</span></td><td>THROUGHPUT</td><td>f32</td><td class="n">4</td><td class="n">0,5</td><td class="n">-</td><td class="n">-</td><td class="n">22,8</td></tr>
+        <tr><td>FP32</td><td><span class="tag gpu">GPU</span></td><td>LATENCY</td><td>f16</td><td class="n">1</td><td class="n">40,3</td><td class="n">103,6</td><td class="n">113,1</td><td class="n">8,8</td></tr>
+        <tr><td>FP32</td><td><span class="tag gpu">GPU</span></td><td>THROUGHPUT</td><td>f16</td><td class="n">4</td><td class="n">31,0</td><td class="n">-</td><td class="n">-</td><td class="n">10,4</td></tr>
+        <tr><td>FP16</td><td><span class="tag cpu">CPU</span></td><td>LATENCY</td><td>f32</td><td class="n">1</td><td class="n">0,4</td><td class="n">31,1</td><td class="n">37,8</td><td class="n">26,5</td></tr>
+        <tr><td>FP16</td><td><span class="tag cpu">CPU</span></td><td>THROUGHPUT</td><td>f32</td><td class="n">4</td><td class="n">0,4</td><td class="n">-</td><td class="n">-</td><td class="n">27,8</td></tr>
+        <tr><td>FP16</td><td><span class="tag gpu">GPU</span></td><td>LATENCY</td><td>f16</td><td class="n">1</td><td class="n">37,4</td><td class="n">124,0</td><td class="n">131,8</td><td class="n">7,6</td></tr>
+        <tr><td>FP16</td><td><span class="tag gpu">GPU</span></td><td>THROUGHPUT</td><td>f16</td><td class="n">4</td><td class="n">33,2</td><td class="n">-</td><td class="n">-</td><td class="n">9,5</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 style="margin-top:28px">Co z tego wynika</h3>
+    <ul>
+      <li><b>CPU wygrywa z iGPU.</b> OpenVINO to biblioteka Intela, zoptymalizowana pod karty Intela; Radeon nie jest oficjalnie wspierany, więc działa, ale wolno. Na przykładowym zrzucie ekranu szybsze było GPU; to najpewniej karta Intela.</li>
+      <li><b>iGPU zawsze liczy w 16 bitach</b> (kolumna „Obliczenia”: f16), a CPU w 32 bitach. Dlatego model FP16 nie przyspiesza iGPU. Na CPU plik FP16 jest 2× mniejszy, a wykrywa to samo (test „FP16 = FP32”).</li>
+      <li><b>Kilka zdjęć naraz (THROUGHPUT) prawie nic tu nie daje.</b> Ten tryb liczy samą sieć (zdjęcie jest przygotowane raz), więc trzeba go porównać z kolumną „Sieć”: CPU FP32 to 1000 / 44,0 ≈ 23 zdjęcia/s w obu trybach, iGPU 9,7 → 10,4.</li>
+      <li><b>Kompilacja na iGPU trwa 31–40 s przy każdym uruchomieniu.</b> Zapisanie skompilowanego modelu na dysk (cache) wywraca program na iGPU AMD, więc projekt go nie używa. Na CPU kompilacja zajmuje pół sekundy.</li>
+      <li><b>Wyniki skaczą między pomiarami nawet o 30%</b>, zależnie od tego, co jeszcze robi laptop. Tutaj FP32 na CPU wyszło 51 ms, a FP16 38 ms; w innym pomiarze oba miały ok. 36 ms. Przewaga CPU nad iGPU powtórzyła się w każdym pomiarze.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================================================ SLOWNICZEK -->
+<section class="band" id="slowa">
+  <div class="wrap">
+    <h2>Słowniczek</h2>
+    <dl class="gl">
+      <div><dt>Tensor</dt><dd>Tablica liczb o kilku wymiarach. Zdjęcie dla sieci to tensor 1×3×640×640: 1 zdjęcie, 3 kolory, 640×640 pikseli.</dd></div>
+      <div><dt>Letterbox</dt><dd>Wpasowanie zdjęcia w kwadrat bez zniekształcania: skalowanie z zachowaniem proporcji i szara ramka w pustym miejscu.</dd></div>
+      <div><dt>Kandydat</dt><dd>Jedno z 8400 miejsc, które sieć ocenia. Ma ramkę i pewność dla każdej klasy.</dd></div>
+      <div><dt>IoU</dt><dd>Intersection over Union: część wspólna dwóch ramek przez ich łączne pole.</dd></div>
+      <div><dt>NMS</dt><dd>Non-Maximum Suppression: z nakładających się ramek tej samej klasy zostaje najpewniejsza.</dd></div>
+      <div><dt>Kompilacja modelu</dt><dd>OpenVINO tłumaczy sieć na instrukcje konkretnego urządzenia. Robi to raz, przed pierwszym wykrywaniem.</dd></div>
+      <div><dt>LATENCY</dt><dd>Tryb „jak najszybciej jedno zdjęcie”: ważny, gdy czekasz na wynik, np. przy kamerce.</dd></div>
+      <div><dt>THROUGHPUT</dt><dd>Tryb „jak najwięcej zdjęć na sekundę”: kilka zdjęć liczy się naraz, np. przy całym folderze.</dd></div>
+      <div><dt>FP32 i FP16</dt><dd>Wagi zapisane liczbami 32- albo 16-bitowymi. FP16 to plik 2× mniejszy; CPU i tak liczy w 32 bitach, iGPU domyślnie w 16 (<code>f16</code>).</dd></div>
+      <div><dt>Interfejs C (ABI)</dt><dd>Zwykłe funkcje C wyglądają w pamięci tak samo w każdym kompilatorze; klasy C++ nie. Dlatego g++ może używać OpenVINO zbudowanego przez MSVC tylko przez funkcje C.</dd></div>
+      <div><dt>RAII</dt><dd>Zasób (pamięć, plik) jest zwalniany automatycznie, gdy znika obiekt, który go trzyma. W projekcie robi to <code>Owned</code>.</dd></div>
+      <div><dt>iGPU</dt><dd>Karta graficzna wbudowana w procesor. U Ciebie Radeon gfx90c w Ryzenie 7 5700U.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- ============================================================ URUCHAMIANIE -->
+<section class="band file" id="uruchom">
+  <div class="wrap">
+    <h2>Uruchamianie</h2>
+    <p>Wszystkie polecenia wpisujesz w PowerShellu, w folderze projektu:</p>
+    <div class="cmd"><button type="button" data-copy>Kopiuj</button><pre><code>cd C:\Users\Adam\pliki\studia\NIMTIOK\cpp\yolo_openvino</code></pre></div>
+    <p>Zbudowanie programów i testy:</p>
+    <div class="cmd"><button type="button" data-copy>Kopiuj</button><pre><code>mingw32-make test</code></pre></div>
+    <p>Porównanie CPU i GPU na zdjęciu (kompilacja na iGPU trwa ok. 40 s):</p>
+    <div class="cmd"><button type="button" data-copy>Kopiuj</button><pre><code>mingw32-make run</code></pre></div>
+    <p>To samo na własnym zdjęciu:</p>
+    <div class="cmd"><button type="button" data-copy>Kopiuj</button><pre><code>mingw32-make run IMAGE=C:/sciezka/do/pies.jpg</code></pre></div>
+    <p>Pomiary, tabela i wykres (ok. 5 minut):</p>
+    <div class="cmd"><button type="button" data-copy>Kopiuj</button><pre><code>mingw32-make bench</code></pre></div>
+    <p class="mut">Programy z folderu <code>bin</code> uruchamiaj przez <code>mingw32-make</code>: dopisuje do PATH foldery z DLL-ami OpenVINO i OpenCV. Uruchomiony bezpośrednio <code>bin\yolo_detect.exe</code> ich nie znajdzie.</p>
+  </div>
+</section>
+
+<script>
+{
+  const w = document.getElementById('lbw');
+  const h = document.getElementById('lbh');
+  const out = document.getElementById('lbout');
+  const img = document.getElementById('lbimg');
+  const txt = document.getElementById('lbtxt');
+  const fmt = (x) => x.toLocaleString('pl-PL', {maximumFractionDigits: 3});
+
+  // Ten sam wzor co preprocess() w yolo.cpp
+  function calc() {
+    const W = Math.max(1, Math.round(+w.value) || 1);
+    const H = Math.max(1, Math.round(+h.value) || 1);
+    const scale = Math.min(640 / W, 640 / H);
+    const nw = Math.round(W * scale);
+    const nh = Math.round(H * scale);
+    const left = Math.max(0, Math.round((640 - nw) / 2 - 0.1));
+    const top = Math.max(0, Math.round((640 - nh) / 2 - 0.1));
+    img.setAttribute('x', left);
+    img.setAttribute('y', top);
+    img.setAttribute('width', nw);
+    img.setAttribute('height', nh);
+    txt.textContent = nw + '×' + nh;
+    out.innerHTML = '';
+    const lines = [
+      'Skala = min(640 / ' + W + ', 640 / ' + H + ') = ' + fmt(scale),
+      'Po przeskalowaniu: ' + nw + ' × ' + nh + ' px',
+      'Szara ramka: ' + left + ' px z lewej, ' + (640 - nw - left) + ' z prawej, ' + top + ' u góry, ' + (640 - nh - top) + ' u dołu',
+    ];
+    lines.forEach((line, i) => {
+      if (i) out.appendChild(document.createElement('br'));
+      out.appendChild(document.createTextNode(line));
+    });
+  }
+  w.addEventListener('input', calc);
+  h.addEventListener('input', calc);
+  document.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => {
+    w.value = b.dataset.w;
+    h.value = b.dataset.h;
+    calc();
+  }));
+  calc();
+
+  document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
+    const text = b.nextElementSibling.textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      b.textContent = 'Skopiowano';
+      setTimeout(() => { b.textContent = 'Kopiuj'; }, 1500);
+    }).catch(() => { b.textContent = 'Zaznacz i skopiuj'; });
+  }));
+}
+</script>
+</body>
+</html>
